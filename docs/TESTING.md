@@ -9,28 +9,20 @@ cmake -P scripts/check.cmake            # every gate, as CI and the factory run 
 
 ## Policy
 
-- Line coverage of the library (`include/` and `src/`, measured by llvm-cov) must stay
-  at or above 80 %; the gate fails below it.
-- Tests exercise the public API. They assert every observable effect: returned values, thrown
-  exceptions (`CHECK_THROWS_MATCHES`) and their messages.
-- Property tests draw inputs with Catch2 generators (`GENERATE(take(200, random(...)))`) and
-  state invariants such as idempotence or round trips; the test run fixes the random seed.
-- Each bug fix starts with a failing test that reproduces it.
-- Tests are deterministic: no network, no wall clock, no dependence on test order.
+- Line coverage of the library (`include/` and `src/`, measured by llvm-cov) must stay at or above 80 %; the gate fails below it.
+- Tests exercise the public API and assert returned values, thrown `InvalidArgumentError` codes and the exception type.
+- Property tests compare every query of each index with the linear reference `BruteForce` over 200 scenes; scene generation uses `std::mt19937_64` with fixed seeds, not Catch2 generators.
+- Tests are deterministic: no network, no wall clock assertions, no dependence on test order.
+
+## Tests that exist
+
+- `tests/spatial_index_test.cpp`: unit tests for the public API. Tags: `[query]` (touching objects reported once, for Quadtree and SpatialHash), `[nearest]` (sorting, k = 0, far objects, overflow), `[raycast]` (hit order, zero direction, bad distance, non-finite input, overflowing segments), `[pairs]` (each touching pair once, lower id first), `[lifecycle]` (duplicate and missing ids), `[invalid]` (NaN, infinity, inverted boxes, unchanged state), `[outside]` (objects at 1e9 and -1e9), `[depth]` (1000 objects at one point stay within max_depth), `[stats]` (nodes, depth, max_bucket, shrinking after erase), `[options]` (bad options), `[api]` (insert, update, erase, size on all three indexes), `[misc]` (degenerate world, string ids), `[hash]` (oversized boxes, huge queries, negative coordinates), `[geometry]` (distance, contains, touches, ray_entry, normalize_direction, InvalidArgumentError).
+- `tests/brute_force_test.cpp`: the `BruteForce` reference class and property test `[property]` that compares all queries and `for_each_pair` of Quadtree, Octree and SpatialHash with it for 200 seeded scenes with moving objects. Tag `[timing]`: a function that prints the time of a linear search, a quadtree and a spatial hash for the same queries; it asserts only that the result counts agree, never a time.
 
 ## Tiers
 
-- Local tier (every gate run, coverage measured here): unit and property tests, plus conformance
-  on small fixtures kept in the repository.
-- CI tier: conformance that needs an external tool or a download. Tag the test case with
-  `[conformance]` (`TEST_CASE("name", "[conformance]")`); the local run filters the tag out
-  (`~[conformance]`) unless `FABRICA_CI=1`, while the lint gate always compiles it. The CI
-  `conformance` job sets `FABRICA_CI=1` and runs the full suite. Tools are installed by the
-  optional `ci/conformance-setup.sh` (bash, CI only; verify every download against a pinned
-  SHA-256), and tests `SKIP()` cleanly when their tool is missing.
+There is one tier: every test runs in the local gate and in CI. No test needs a network or an external tool.
 
 ## Layout
 
-Tests live in `tests/`, one `*_test.cpp` file per area, all linked into one Catch2 executable.
-Fixtures and golden files go in `tests/fixtures/` (never compiled); tests open them relative to
-the repository root, the working directory of the test run.
+Tests live in `tests/`, one `*_test.cpp` file per area, all linked into one Catch2 executable. Fixtures and golden files, if any, go in `tests/fixtures/` (never compiled); tests open them relative to the repository root, the working directory of the test run.
