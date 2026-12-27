@@ -1,30 +1,12 @@
 # Architecture
 
-## Purpose
+`trysac::spatial_index` has three public indexes behind one interface.
 
-`spatial-index` is a small, dependency-free C++20 library: Quadtree, octree and spatial hash with one interface for range, nearest neighbour and ray queries over moving objects
+- `geometry.hpp` / `geometry.cpp`: `Point`, `Box`, `Hit`, `IndexStats`, `InvalidArgumentError` and the pure predicates (`touches`, `contains`, `distance`, `ray_entry`, `normalize_direction`). `geometry.cpp` holds the only compiled code: the error class and the throw helper.
+- `index.hpp`: `detail::IndexBase<Id, Dim, Strategy>` implements every public operation once, on top of a strategy that only stores objects and returns candidate ids. The exact tests (touching, distance, ray entry) are applied by the base, so the strategies cannot disagree on results.
+- `TreeStrategy` (Quadtree and Octree): an object lives in the smallest node that fully contains it, so it is stored once. Objects outside the world box stay in the root. A leaf splits when it holds more than `max_bucket` items and is above `max_depth`; empty subtrees are pruned on erase.
+- `HashStrategy` (SpatialHash): an object is registered in every cell it covers. Boxes covering more than 1024 cells, or with non-finite cell coordinates, go to an oversized list that every query checks. The base removes duplicates.
 
-## Shape
+`nearest` searches a growing box around the point (the radius doubles, with a margin of 2x) until `k` objects lie within the radius, then falls back to all objects if the radius overflows. `raycast` queries the bounding box of the ray segment and applies the slab test.
 
-```text
-caller code --> include/trysac/spatial_index/*.hpp (namespace trysac::spatial_index)
-                    |
-                    +-- src/*.cpp: pure functions; no I/O, no global mutable state
-                    +-- anonymous-namespace helpers and private headers under src/ (optional)
-```
-
-- **Public API**: every declaration of the public headers under `include/`. Code in `src/` and in
-  anonymous namespaces may change without a major version.
-- **Errors**: invalid input throws a `std::invalid_argument` subclass of the library (such as
-  `BlankInputError`) documented with `@throws`. The library never prints or exits.
-- **Side effects**: none. If a feature needs I/O, accept a `std::istream&`, a `std::span` or a small
-  interface instead of opening resources, and record the choice in an ADR.
-
-## Quality contract
-
-`scripts/check.cmake` is the single definition of the gates; `fabrica.json` tells the factory and
-CI how to run it. See [TESTING.md](TESTING.md).
-
-## Decisions
-
-Architecture decisions are recorded in [decisions/](decisions/) as numbered ADRs.
+Invalid input throws `InvalidArgumentError` before any state changes. Objects are not thread safe.
