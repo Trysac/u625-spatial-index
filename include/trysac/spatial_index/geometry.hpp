@@ -155,12 +155,17 @@ template <std::size_t Dim>
 }
 
 /// @brief Euclidean distance from a point to a box (0 when the point is inside).
+///
+/// The gaps are scaled by the largest one when their squares would overflow or underflow.
 /// @param b The box.
 /// @param p The point.
-/// @return The distance.
+/// @return The distance, or infinity when it is larger than the largest double.
 template <std::size_t Dim>
 [[nodiscard]] double distance(const Box<Dim>& b, const Point<Dim>& p) {
-  double sum = 0.0;
+  constexpr double kSquareMin = 1e-140;
+  constexpr double kSquareMax = 1e140;
+  std::array<double, Dim> gaps{};
+  double largest = 0.0;
   for (std::size_t i = 0; i < Dim; ++i) {
     double d = 0.0;
     if (p.v.at(i) < b.lo.v.at(i)) {
@@ -168,9 +173,18 @@ template <std::size_t Dim>
     } else if (p.v.at(i) > b.hi.v.at(i)) {
       d = p.v.at(i) - b.hi.v.at(i);
     }
-    sum += d * d;
+    gaps.at(i) = d;
+    largest = std::max(largest, d);
   }
-  return std::sqrt(sum);
+  if (largest == 0.0 || std::isinf(largest)) {
+    return largest;
+  }
+  const double scale = (largest < kSquareMin || largest > kSquareMax) ? largest : 1.0;
+  double sum = 0.0;
+  for (const double gap : gaps) {
+    sum += (gap / scale) * (gap / scale);
+  }
+  return scale * std::sqrt(sum);
 }
 
 /// @brief Returns the unit vector of a direction.

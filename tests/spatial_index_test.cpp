@@ -1,5 +1,6 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
+#include <cmath>
 #include <cstddef>
 #include <limits>
 #include <stdexcept>
@@ -348,6 +349,22 @@ TEST_CASE("nearest finds far objects and survives overflow", "[nearest]") {
   REQUIRE(r.size() == 2);
   CHECK(r.at(0).first == 1);
   CHECK(r.at(1).first == 2);
+  CHECK(r.at(1).second == 1e308);
+}
+
+TEST_CASE("nearest orders very far and very close objects by distance, not by id", "[nearest]") {
+  for (const double unit : {1e200, 1e-200}) {
+    si::SpatialHash<int, 2> hash(unit);
+    REQUIRE(hash.insert(1, box2(3 * unit, 4 * unit, 3 * unit, 4 * unit)));
+    REQUIRE(hash.insert(2, box2(2 * unit, 0, 2 * unit, 0)));
+    const auto r = hash.nearest(pt2(0, 0), 2);
+    REQUIRE(r.size() == 2);
+    CHECK(r.at(0).first == 2);
+    CHECK(r.at(0).second == Catch::Approx(2 * unit).epsilon(1e-12));
+    CHECK(r.at(1).first == 1);
+    CHECK(r.at(1).second == Catch::Approx(5 * unit).epsilon(1e-12));
+  }
+  CHECK(std::isinf(si::distance(box2(1.7e308, 0, 1.7e308, 0), pt2(-1.7e308, 0))));
 }
 
 TEST_CASE("a ray whose segment overflows still finds objects", "[raycast]") {
